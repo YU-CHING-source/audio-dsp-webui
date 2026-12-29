@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SonicFilter Pro-Q 3 — Mastering PEQ · DSP · I/O Matrix</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&family=Noto+Sans+TC:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="proq-shell">
+    <!-- ==================== FABFILTER PRO-Q 3 TOP BAR ==================== -->
+    <header class="proq-topbar">
+      <div class="tb-left">
+        <!-- Iconic Binary Matrix Logo + Pro·Q³ Gold Title -->
+        <div class="ff-brand">
+          <div class="ff-matrix-icon" aria-hidden="true">
+            <span>10101</span><span>01110</span><span>11001</span>
+          </div>
+          <div class="ff-wordmark">
+            <span class="ff-company">sonicfilter</span>
+            <span class="ff-sub">software instruments</span>
+          </div>
+          <span class="ff-product">Pro·Q<sup>3</sup></span>
+        </div>
+
+        <!-- Exclusive View Switcher (PEQ / DSP / I/O Dot-Matrix) -->
+        <nav class="proq-tabs" role="tablist" aria-label="功能畫面切換">
+          <button type="button" class="pq-tab active" data-tab="peq" role="tab" aria-selected="true">PEQ</button>
+          <button type="button" class="pq-tab" data-tab="dsp" role="tab" aria-selected="false">DSP 處理</button>
+          <button type="button" class="pq-tab" data-tab="matrix" role="tab" aria-selected="false">I/O 點陣開關</button>
+        </nav>
+      </div>
+
+      <!-- Center Pro-Q 3 Workflow Bar: Undo/Redo, A/B, Copy, < Preset > -->
+      <div class="tb-center">
+        <div class="tb-tool-group">
+          <button type="button" id="btn-undo" class="tb-icon-btn" title="復原 Undo (Ctrl+Z)">↶</button>
+          <button type="button" id="btn-redo" class="tb-icon-btn" title="重做 Redo (Ctrl+Y)">↷</button>
+        </div>
+        <div class="tb-tool-group">
+          <button type="button" id="btn-ab" class="tb-text-btn" title="切換 A / B 兩組設定比對">
+            <span id="ab-a" class="ab-active">A</span>/<span id="ab-b">B</span>
+          </button>
+          <button type="button" id="btn-copy-ab" class="tb-text-btn" title="複製目前設定到另一組 A/B">Copy</button>
+        </div>
+        <div class="preset-stepper">
+          <button type="button" id="btn-preset-prev" class="step-arrow" title="上一個預設">◀</button>
+          <select id="peq-preset-select" class="proq-preset-select" aria-label="預設選擇">
+            <option value="default">Default Setting</option>
+            <option value="kickfixer">Kick Fixer</option>
+            <option value="vocalair">Vocal Air &amp; De-Ess</option>
+            <option value="masterwarm">Mastering Warmth</option>
+            <option value="flat">Clean Flat</option>
+          </select>
+          <button type="button" id="btn-preset-next" class="step-arrow" title="下一個預設">▶</button>
+        </div>
+      </div>
+
+      <!-- Right Audio Preview & Tools -->
+      <div class="tb-right">
+        <div class="audio-preview-pill">
+          <button type="button" id="btn-demo-play" class="pq-play-btn" title="播放 / 停止即時試聽音源" aria-label="播放試聽">
+            <svg class="ic-play" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+            <svg class="ic-stop" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="1.5"/></svg>
+          </button>
+          <button type="button" class="pq-src-btn active" data-source="synth">樂曲</button>
+          <button type="button" class="pq-src-btn" data-source="pink">噪音</button>
+          <label class="pq-src-btn upload-btn" title="載入本機音檔">
+            <input type="file" id="audio-file-input" accept="audio/*" hidden />
+            <span>音檔</span>
+          </label>
+        </div>
+        <button type="button" id="btn-export-json" class="tb-text-btn" title="匯出完整設定 JSON">Export</button>
+        <button type="button" id="btn-reset-all" class="tb-text-btn" title="重置所有設定">Reset</button>
+      </div>
+    </header>
+
+    <!-- ==================== MAIN STAGE + RIGHT SEGMENTED LED METER ==================== -->
+    <div class="proq-body">
+      <main class="proq-screens">
+        <!-- ==================== SCREEN 1: FABFILTER PRO-Q 3 PEQ ==================== -->
+        <section id="view-peq" class="screen-view active" data-view="peq">
+          <div class="eq-canvas-stage" id="peq-graph-stage">
+            <canvas id="peq-canvas"></canvas>
+
+            <!-- Top-Right Clickable EQ Range Pill (6 dB / 12 dB / 30 dB) -->
+            <button type="button" id="btn-db-range" class="db-range-pill" title="點擊切換縱軸 dB 範圍 (6 / 12 / 30 dB)">12 dB</button>
+
+            <!-- Subtle Top-Left Hint -->
+            <div class="canvas-hint" id="canvas-hint">雙擊空白處新增頻段 · 拖曳圓點調頻率與增益 · 滾輪調 Q 值</div>
+
+            <!-- FLOATING ARCHED PRO-Q 3 BAND HUD (Bottom-Center over Graph) -->
+            <div id="band-hud" class="band-hud" aria-label="選中頻段浮動控制列">
+              <!-- Colored top glow rim synced to selected band -->
+              <div id="hud-glow-rim" class="hud-glow-rim"></div>
+
+              <!-- Left Wing: Power, Solo, Filter Shape, Slope -->
+              <div class="hud-wing left">
+                <div class="hud-mini-row">
+                  <button type="button" id="hud-power" class="hud-circle-btn on" title="開/關此頻段">⏻</button>
+                  <button type="button" id="hud-solo" class="hud-circle-btn" title="單獨監聽此頻段 (Solo)">🎧</button>
+                </div>
+                <div class="hud-select-wrap">
+                  <button type="button" id="hud-shape-btn" class="hud-pill-btn" title="點擊切換濾波器形狀">∧ Bell</button>
+                  <!-- Filter Shape Popover Menu -->
+                  <div id="shape-menu" class="floating-menu hidden">
+                    <button type="button" data-shape="peaking">∧ Bell</button>
+                    <button type="button" data-shape="lowshelf">⟋ Low Shelf</button>
+                    <button type="button" data-shape="highshelf">⟍ High Shelf</button>
+                    <button type="button" data-shape="highpass">⌈ Low Cut</button>
+                    <button type="button" data-shape="lowpass">⌉ High Cut</button>
+                    <button type="button" data-shape="notch">∨ Notch</button>
+                    <button type="button" data-shape="bandpass">∩ Band Pass</button>
+                    <button type="button" data-shape="tiltshelf">∿ Tilt Shelf</button>
+                    <button type="button" data-shape="flattilt">╱ Flat Tilt</button>
+                  </div>
+                </div>
+                <button type="button" id="hud-slope-btn" class="hud-sub-btn" title="點擊切換斜率 (6–48 dB/oct)">12 dB/oct</button>
+              </div>
+
+              <!-- Center: 3 Signature Beveled Metallic Rotary Knobs (FREQ / big GAIN+DYN / Q) -->
+              <div class="hud-knobs-trio">
+                <!-- FREQ Knob -->
+                <div class="knob-unit">
+                  <span id="hud-freq-val" class="knob-top-val">185 Hz</span>
+                  <div id="knob-freq" class="metal-knob sm" data-knob="freq" title="上下拖曳或滾輪調整頻率">
+                    <svg viewBox="0 0 64 64">
+                      <circle class="k-ring-bg" cx="32" cy="32" r="28"/>
+                      <circle id="arc-freq" class="k-ring-val" cx="32" cy="32" r="28"/>
+                      <circle class="k-cap" cx="32" cy="32" r="21"/>
+                      <g id="ptr-freq"><line x1="32" y1="14" x2="32" y2="23" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></g>
+                    </svg>
+                  </div>
+                  <div class="knob-caption-row"><span>10 Hz</span><strong>FREQ</strong><span>30 kHz</span></div>
+                </div>
+
+                <!-- BIG Center GAIN + Dynamic EQ Knob -->
+                <div class="knob-unit center-gain">
+                  <span id="hud-gain-val" class="knob-top-val big">-3.2 dB</span>
+                  <div id="knob-gain" class="metal-knob lg" data-knob="gain" title="上下拖曳調增益 · 按住 Shift 拖曳或調整下方 DYN 設定動態 EQ">
+                    <svg viewBox="0 0 84 84">
+                      <!-- Outer Dynamic EQ Range Ring -->
+                      <circle class="k-dyn-bg" cx="42" cy="42" r="38"/>
+                      <circle id="arc-dyn" class="k-dyn-val" cx="42" cy="42" r="38"/>
+                      <!-- Main Gain Arc -->
+                      <circle class="k-ring-bg" cx="42" cy="42" r="32"/>
+                      <circle id="arc-gain" class="k-ring-val" cx="42" cy="42" r="32"/>
+                      <circle class="k-cap" cx="42" cy="42" r="25"/>
+                      <g id="ptr-gain"><line x1="42" y1="20" x2="42" y2="30" stroke="#fff" stroke-width="2.8" stroke-linecap="round"/></g>
+                    </svg>
+                  </div>
+                  <div class="knob-caption-row">
+                    <span>-30</span>
+                    <button type="button" id="hud-dyn-btn" class="dyn-mini-pill" title="點擊循環設定 Dynamic EQ 動態範圍 (0 / -3 / -6 / +3 dB)">GAIN · DYN <em id="hud-dyn-val">0</em></button>
+                    <span>+30</span>
+                  </div>
+                </div>
+
+                <!-- Q Knob -->
+                <div class="knob-unit">
+                  <span id="hud-q-val" class="knob-top-val">1.05</span>
+                  <div id="knob-q" class="metal-knob sm" data-knob="q" title="上下拖曳或滾輪調整 Q 值">
+                    <svg viewBox="0 0 64 64">
+                      <circle class="k-ring-bg" cx="32" cy="32" r="28"/>
+                      <circle id="arc-q" class="k-ring-val" cx="32" cy="32" r="28"/>
+                      <circle class="k-cap" cx="32" cy="32" r="21"/>
+                      <g id="ptr-q"><line x1="32" y1="14" x2="32" y2="23" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/></g>
+                    </svg>
+                  </div>
+                  <div class="knob-caption-row"><span>0.025</span><strong>Q</strong><span>40</span></div>
+                </div>
+              </div>
+
+              <!-- Right Wing: Band Stepper (< 1 >), Add/Delete, Surround/Channel Routing Popover -->
+              <div class="hud-wing right">
+                <div class="hud-stepper-row">
+                  <button type="button" id="hud-prev-band" class="mini-nav" title="上一個頻段">◂</button>
+                  <span id="hud-band-idx" class="hud-band-num">1</span>
+                  <button type="button" id="hud-next-band" class="mini-nav" title="下一個頻段">▸</button>
+                  <button type="button" id="hud-add-band" class="mini-nav add" title="新增頻段">+</button>
+                  <button type="button" id="hud-del-band" class="mini-nav del" title="刪除此頻段">×</button>
+                </div>
+
+                <div class="hud-routing-wrap">
+                  <button type="button" id="hud-routing-btn" class="hud-pill-btn routing" title="點擊開啟聲道與 5.1 環繞路由矩陣">All (-LFE)</button>
+
+                  <!-- Pro-Q 3 Channel & 5.1 Surround Matrix Popover (Exact 0:34 video feature!) -->
+                  <div id="routing-popover" class="routing-popover hidden">
+                    <div class="rp-col">
+                      <span class="rp-title">STEREO / M-S</span>
+                      <button type="button" data-route="Stereo">Stereo</button>
+                      <button type="button" data-route="Left">Left</button>
+                      <button type="button" data-route="Right">Right</button>
+                      <button type="button" data-route="Mid">Mid</button>
+                      <button type="button" data-route="Side">Side</button>
+                    </div>
+                    <div class="rp-col surround">
+                      <span class="rp-title">5.1 SURROUND</span>
+                      <div class="surround-diagram">
+                        <button type="button" class="spk-node" data-route="L/R">L</button>
+                        <button type="button" class="spk-node active" data-route="Center">C</button>
+                        <button type="button" class="spk-node" data-route="L/R">R</button>
+                        <button type="button" class="spk-node" data-route="Ls/Rs">Ls</button>
+                        <button type="button" class="spk-node lfe" data-route="LFE">LFE</button>
+                        <button type="button" class="spk-node" data-route="Ls/Rs">Rs</button>
+                      </div>
+                      <button type="button" class="rp-wide active" data-route="All (-LFE)">All (-LFE)</button>
+                      <button type="button" class="rp-wide" data-route="All">All (5.1)</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== SCREEN 2: PRO-Q 3 STYLED DSP RACK ==================== -->
+        <section id="view-dsp" class="screen-view" data-view="dsp">
+          <div class="sub-header-bar">
+            <div class="flow-strip">
+              <span class="flow-node static">INPUT</span>
+              <span class="flow-sep">▸</span>
+              <button type="button" class="flow-node active" data-flow-toggle="peq">Pro·Q³ EQ</button>
+              <span class="flow-sep">▸</span>
+              <button type="button" class="flow-node active" data-flow-toggle="crossover">Crossover</button>
+              <span class="flow-sep">▸</span>
+              <button type="button" class="flow-node active" data-flow-toggle="compressor">Dynamics</button>
+              <span class="flow-sep">▸</span>
+              <button type="button" class="flow-node active" data-flow-toggle="delay">Time &amp; Stage</button>
+              <span class="flow-sep">▸</span>
+              <button type="button" class="flow-node active" data-flow-toggle="enhancer">Enhancer</button>
+              <span class="flow-sep">▸</span>
+              <span class="flow-node static gold">OUTPUT</span>
+            </div>
+            <span class="sub-badge">64-BIT FLOATING POINT DSP</span>
+          </div>
+
+          <div class="dsp-cards-grid">
+            <!-- Crossover -->
+            <div class="pq-card" id="dsp-card-crossover">
+              <div class="pq-card-head">
+                <div><span class="pq-kicker">CROSSOVER</span><h3>分頻濾波 HPF / LPF</h3></div>
+                <button type="button" class="pq-pwr active" data-dsp-toggle="crossover">ON</button>
+              </div>
+              <div class="pq-card-body">
+                <div class="pq-param">
+                  <div class="pq-param-top"><span>高通 HPF 截止頻率</span><strong id="val-hpf-freq" class="gold">20 Hz</strong></div>
+                  <input type="range" id="dsp-hpf-freq" class="pq-range" min="20" max="500" step="1" value="20" />
+                </div>
+                <div class="pq-param">
+                  <div class="pq-param-top"><span>低通 LPF 截止頻率</span><strong id="val-lpf-freq" class="gold">20.0 kHz</strong></div>
+                  <input type="range" id="dsp-lpf-freq" class="pq-range" min="1000" max="20000" step="50" value="20000" />
+                </div>
+                <div class="pq-seg-row">
+                  <span class="muted-lbl">Slope 斜率</span>
+                  <div class="pq-seg-group">
+                    <button type="button" class="pq-seg active" data-slope="12">12 dB/oct</button>
+                    <button type="button" class="pq-seg" data-slope="24">24 dB/oct LR</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Compressor -->
+            <div class="pq-card" id="dsp-card-compressor">
+              <div class="pq-card-head">
+                <div><span class="pq-kicker">DYNAMICS</span><h3>動態壓縮與限幅 Compressor</h3></div>
+                <button type="button" class="pq-pwr active" data-dsp-toggle="compressor">ON</button>
+              </div>
+              <div class="pq-card-body">
+                <div class="pq-gr-bar-wrap">
+                  <span class="muted-lbl">GAIN REDUCTION</span>
+                  <div class="pq-gr-track"><div id="gr-fill-dsp" class="pq-gr-fill"></div></div>
+                  <strong id="gr-readout-dsp" class="gold mono-xs">0.0 dB</strong>
+                </div>
+                <div class="pq-two-col">
+                  <div class="pq-param">
+                    <div class="pq-param-top"><span>Threshold 閾值</span><strong id="val-comp-thresh" class="gold">-18 dB</strong></div>
+                    <input type="range" id="dsp-comp-thresh" class="pq-range" min="-50" max="0" step="1" value="-18" />
+                  </div>
+                  <div class="pq-param">
+                    <div class="pq-param-top"><span>Ratio 壓縮比</span><strong id="val-comp-ratio" class="gold">3.0 : 1</strong></div>
+                    <input type="range" id="dsp-comp-ratio" class="pq-range" min="1" max="20" step="0.5" value="3" />
+                  </div>
+                  <div class="pq-param">
+                    <div class="pq-param-top"><span>Attack 啟動</span><strong id="val-comp-attack">10 ms</strong></div>
+                    <input type="range" id="dsp-comp-attack" class="pq-range" min="1" max="100" step="1" value="10" />
+                  </div>
+                  <div class="pq-param">
+                    <div class="pq-param-top"><span>Release 釋放</span><strong id="val-comp-release">180 ms</strong></div>
+                    <input type="range" id="dsp-comp-release" class="pq-range" min="20" max="800" step="10" value="180" />
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Time Alignment & Stereo -->
+            <div class="pq-card" id="dsp-card-delay">
+              <div class="pq-card-head">
+                <div><span class="pq-kicker">SPATIAL STAGE</span><h3>時間對齊與立體聲寬度</h3></div>
+                <button type="button" class="pq-pwr active" data-dsp-toggle="delay">ON</button>
+              </div>
+              <div class="pq-card-body">
+                <div class="pq-param">
+                  <div class="pq-param-top"><span>Delay 延遲對齊</span><strong id="val-delay-ms" class="green">0.0 ms · 0 cm</strong></div>
+                  <input type="range" id="dsp-delay-ms" class="pq-range green" min="0" max="50" step="0.5" value="0" />
+                </div>
+                <div class="pq-param">
+                  <div class="pq-param-top"><span>Stereo Width 音場寬度</span><strong id="val-stereo-width" class="green">100%</strong></div>
+                  <input type="range" id="dsp-stereo-width" class="pq-range green" min="0" max="180" step="5" value="100" />
+                </div>
+                <div class="pq-param">
+                  <div class="pq-param-top"><span>Balance 左右平衡</span><strong id="val-pan">C 0</strong></div>
+                  <input type="range" id="dsp-pan" class="pq-range green" min="-100" max="100" step="2" value="0" />
+                </div>
+              </div>
+            </div>
+
+            <!-- Enhancer -->
+            <div class="pq-card" id="dsp-card-enhancer">
+              <div class="pq-card-head">
+                <div><span class="pq-kicker">TONE ENHANCER</span><h3>低音延伸與相位控制</h3></div>
+                <button type="button" class="pq-pwr active" data-dsp-toggle="enhancer">ON</button>
+              </div>
+              <div class="pq-card-body">
+                <div class="pq-param">
+                  <div class="pq-param-top"><span>Sub Bass 低頻增強</span><strong id="val-bass-boost" class="cyan">+0.0 dB</strong></div>
+                  <input type="range" id="dsp-bass-boost" class="pq-range cyan" min="0" max="12" step="0.5" value="0" />
+                </div>
+                <div class="pq-param">
+                  <div class="pq-param-top"><span>Air Exciter 高頻空氣感</span><strong id="val-air-exciter" class="cyan">+0.0 dB</strong></div>
+                  <input type="range" id="dsp-air-exciter" class="pq-range cyan" min="0" max="10" step="0.5" value="0" />
+                </div>
+                <div class="pq-btn-pair">
+                  <button type="button" id="btn-phase-invert" class="pq-wide-toggle">Ø 相位反轉 (180°)</button>
+                  <button type="button" id="btn-mono-sum" class="pq-wide-toggle">MONO 單聲道合併</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================== SCREEN 3: PRO-Q 3 STYLED I/O DOT-MATRIX ==================== -->
+        <section id="view-matrix" class="screen-view" data-view="matrix">
+          <div class="sub-header-bar">
+            <div class="pq-seg-group" id="matrix-presets">
+              <button type="button" class="pq-seg active" data-mpreset="direct">1:1 直通</button>
+              <button type="button" class="pq-seg" data-mpreset="stereo">立體聲分發</button>
+              <button type="button" class="pq-seg" data-mpreset="sub21">2.1 / 5.1 分頻</button>
+              <button type="button" class="pq-seg" data-mpreset="broadcast">全埠廣播</button>
+              <button type="button" class="pq-seg danger" data-mpreset="clear">全部斷開</button>
+            </div>
+            <span class="sub-badge">點擊或按住滑鼠拖曳即可連續開／關點陣 I/O Port</span>
+          </div>
+
+          <div class="matrix-stage-grid">
+            <div class="pq-card">
+              <div class="pq-card-head">
+                <div><span class="pq-kicker">8×8 AUDIO ROUTING MATRIX</span><h3>音訊點陣路由矩陣</h3></div>
+                <span class="count-tag">ACTIVE <strong id="active-routes-count" class="green">8</strong> / 64</span>
+              </div>
+              <div class="dot-matrix-wrap">
+                <div id="audio-dot-matrix" class="dot-matrix-grid" role="grid" aria-label="8x8 音訊 I/O 點陣矩陣"></div>
+              </div>
+            </div>
+
+            <div class="pq-card">
+              <div class="pq-card-head">
+                <div><span class="pq-kicker">16-PORT HARDWARE IO</span><h3>實體 I/O Port 點陣快速開關</h3></div>
+                <div class="pq-seg-group">
+                  <button type="button" id="btn-io-all-on" class="pq-seg">全開</button>
+                  <button type="button" id="btn-io-all-off" class="pq-seg">全關</button>
+                </div>
+              </div>
+              <div class="led-bitmask-box">
+                <div class="lbb-top">
+                  <span class="muted-lbl">IO PORT BITMASK LED</span>
+                  <strong id="io-bitmask-hex" class="gold mono-xs">0x074F</strong>
+                </div>
+                <div id="led-dot-bar" class="led-dot-bar"></div>
+              </div>
+              <div id="gpio-dot-grid" class="gpio-dot-grid"></div>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <!-- ==================== FAR-RIGHT SEGMENTED GREEN-TO-YELLOW LED METER ==================== -->
+      <aside class="proq-meter-rail" aria-label="即時輸出分段式 LED 電平表">
+        <div class="meter-peak-top">
+          <span id="meter-peak-readout" class="peak-num">-∞</span>
+          <span class="peak-unit">dB</span>
+        </div>
+        <div class="meter-canvas-wrap">
+          <canvas id="led-meter-canvas"></canvas>
+        </div>
+        <button type="button" id="btn-meter-mode" class="meter-ch-footer" title="點擊切換 5.1 環繞 (6ch) / 立體聲 (2ch) 電平表">
+          <span>L</span><span>C</span><span>R</span><span>Ls</span><span>Rs</span><span>LFE</span>
+        </button>
+      </aside>
+    </div>
+
+    <!-- ==================== PRO-Q 3 BOTTOM STATUS & EFFORTLESS MASTER VOLUME BAR ==================== -->
+    <footer class="proq-bottombar">
+      <div class="bb-left">
+        <button type="button" id="btn-piano-toggle" class="bb-btn" title="顯示 / 隱藏底部鋼琴音名標尺">🎹 Piano</button>
+        <button type="button" id="btn-phase-mode" class="bb-btn" title="切換相位處理模式">Zero Latency</button>
+        <button type="button" id="btn-analyzer-mode" class="bb-btn active" title="切換頻譜顯示 (Pre+Post / Post / Off)">Analyzer: <strong id="analyzer-mode-lbl">Pre+Post</strong></button>
+        <button type="button" id="btn-gain-scale" class="bb-btn" title="滾輪或點擊縮放所有 EQ 頻段增益比例">Scale: <strong id="gain-scale-lbl">100%</strong></button>
+      </div>
+
+      <!-- Effortless Master Output Volume Control Always Within Reach -->
+      <div class="bb-master" id="master-volume-zone" title="拖曳、點擊或滾輪微調總音量 · 雙擊歸零 0.0 dB">
+        <span class="bb-vol-lbl">OUTPUT</span>
+        <button type="button" id="btn-vol-down" class="bb-step-btn" title="音量 -2 dB">−</button>
+        <input type="range" id="master-gain" class="bb-vol-range" min="-60" max="6" step="0.5" value="0" aria-label="總音量推桿" />
+        <button type="button" id="btn-vol-up" class="bb-step-btn" title="音量 +2 dB">+</button>
+        <span id="master-db-readout" class="bb-db-val" title="雙擊歸零 0.0 dB">0.0 dB</span>
+        <button type="button" id="btn-master-dim" class="bb-chip-btn" title="快速衰減 -20 dB">DIM</button>
+        <button type="button" id="btn-master-mute" class="bb-chip-btn mute" title="靜音 (快捷鍵 M)">MUTE</button>
+        <button type="button" id="btn-peq-bypass" class="bb-bypass-btn active" title="全局 EQ 啟用 / 旁通">⏻</button>
+      </div>
+    </footer>
+
+    <div id="toast" class="toast" aria-live="polite"></div>
+  </div>
+
+  <script src="audio-engine.js"></script>
+  <script src="peq-view.js"></script>
+  <script src="dsp-matrix.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
